@@ -10,14 +10,13 @@ import {
   type ChallengeMessage,
   type HelloMessage,
   type ReadyMessage,
-  type ToolName,
+  type ProviderMethod,
 } from '@violentmonkey/mcp-protocol';
 import {
   clientMessage,
   helloV1Message,
-  isReadOnlyTool,
-  isToolName,
-  tools,
+  isProviderMethod,
+  provider,
 } from '@violentmonkey/mcp-protocol/schemas';
 
 /**
@@ -59,7 +58,7 @@ export interface SessionStatus {
   client?: { name: string; version: string };
   /** Protocol version of the current connection. */
   protocol?: number;
-  tools: ToolName[];
+  tools: ProviderMethod[];
   /**
    * Why the last connection attempt was refused, when that was a version mismatch. Written by
    * the server (the peer only contributes an integer), so it is safe to show to the agent.
@@ -71,7 +70,7 @@ interface Connection {
   peer: Peer;
   protocol: number;
   client: { name: string; version: string };
-  tools: Set<ToolName>;
+  tools: Set<ProviderMethod>;
   idleTimer?: NodeJS.Timeout;
 }
 
@@ -211,7 +210,7 @@ export class Session {
 
     const establish = (hello: { client: Connection['client']; tools: string[] }, protocol: number) => {
       clearTimeout(helloTimer);
-      const accepted = new Set(hello.tools.filter(isToolName).filter((name) => this.isAllowed(name)));
+      const accepted = new Set(hello.tools.filter(isProviderMethod).filter((name) => this.isAllowed(name)));
       conn = { peer, protocol, client: hello.client, tools: accepted };
       this.lastError = undefined;
       this.replace(conn);
@@ -368,11 +367,11 @@ export class Session {
     this.conn?.peer.close(1001, 'server closing');
   }
 
-  isAllowed(name: ToolName) {
-    return !this.options.readonly || isReadOnlyTool(name);
+  isAllowed(name: ProviderMethod) {
+    return !this.options.readonly || provider[name].readOnly;
   }
 
-  async callTool(name: ToolName, params: unknown, expectedEpoch?: number): Promise<unknown> {
+  async callTool(name: ProviderMethod, params: unknown, expectedEpoch?: number): Promise<unknown> {
     if (expectedEpoch !== undefined && expectedEpoch !== this.epoch) {
       throw new ToolCallError(ErrorCode.NotConnected, 'Extension connection changed before tool dispatch.');
     }
@@ -399,7 +398,7 @@ export class Session {
       this.pending.set(id, { conn, resolve, reject, timer });
       conn.peer.send(JSON.stringify({ type: 'call', id, tool: name, params }));
     });
-    const output = tools[name].output.safeParse(data);
+    const output = provider[name].output.safeParse(data);
     if (!output.success) {
       throw new ToolCallError(
         ErrorCode.BadResponse,

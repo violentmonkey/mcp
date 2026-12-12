@@ -1,10 +1,10 @@
 export * from './runtime';
 export type {
-  ToolAnnotations,
-  ToolInput,
-  ToolName,
-  ToolOutput,
-} from './tools';
+  Provider,
+  ProviderInput,
+  ProviderMethod,
+  ProviderOutput,
+} from './provider';
 export type {
   AuthMessage,
   CallMessage,

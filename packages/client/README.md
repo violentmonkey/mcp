@@ -1,6 +1,6 @@
 # @violentmonkey/mcp-client
 
-Tiny, dependency-free client that Violentmonkey uses to connect to [`@violentmonkey/mcp`](https://www.npmjs.com/package/@violentmonkey/mcp) and implement its tools.
+Tiny, dependency-free client that Violentmonkey uses to connect to [`@violentmonkey/mcp`](https://www.npmjs.com/package/@violentmonkey/mcp) and implement its provider methods.
 
 ```ts
 import { createClient } from '@violentmonkey/mcp-client';

@@ -1,10 +1,10 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { ErrorCode, ToolCallError } from '@violentmonkey/mcp-protocol';
-import { toolNames, tools } from '@violentmonkey/mcp-protocol/schemas';
 import { z } from 'zod';
+import { createMcpTools } from './mcp-tools';
 import type { Session } from './session';
-import { SourceTools, sourceInputs, sourceDescriptions } from './source-tools';
+import { SourceTools } from './source-tools';
 
 export interface McpOptions {
   version: string;
@@ -67,61 +67,11 @@ export function createMcpServer(session: Session, options: McpOptions) {
     },
   );
 
-  const registered = toolNames.filter((name) => session.isAllowed(name)).map((name) => {
-    const def = tools[name];
-    return {
-      name,
-      tool: server.registerTool(
-        name,
-        {
-          title: def.title,
-          description: name === 'scripts_get' ? sourceDescriptions.scripts_get : def.description,
-          inputSchema: name === 'scripts_get' ? sourceInputs.scripts_get : def.input,
-          ...name !== 'scripts_get' && { outputSchema: def.output },
-          annotations: def.annotations,
-        },
-        async (args: unknown): Promise<CallToolResult> => {
-          try {
-            if (name === 'scripts_get') {
-              const text = await source.get(sourceInputs.scripts_get.parse(args));
-              return { content: [{ type: 'text', text }] };
-            }
-            const structuredContent = await session.callTool(name, args);
-            return {
-              content: [{ type: 'text', text: JSON.stringify(structuredContent) }],
-              structuredContent: z.record(z.string(), z.unknown()).parse(structuredContent),
-            };
-          } catch (e) {
-            if (e instanceof ToolCallError) return errorResult(e.code, e.message);
-            return errorResult(ErrorCode.Internal, e instanceof Error ? e.message : String(e));
-          }
-        },
-      ),
-    };
-  });
-
-  const local = [
-    {
-      name: 'scripts_search', input: sourceInputs.scripts_search, write: false,
-      run: (args: unknown, signal: AbortSignal) => source.find(sourceInputs.scripts_search.parse(args), signal),
-    },
-    {
-      name: 'scripts_edit', input: sourceInputs.scripts_edit, write: true,
-      run: (args: unknown) => source.edit('scripts_edit', args),
-    },
-    {
-      name: 'scripts_replace_lines', input: sourceInputs.scripts_replace_lines, write: true,
-      run: (args: unknown) => source.edit('scripts_replace_lines', args),
-    },
-  ].map(({ name, input, run, write }) => ({
-    name, write,
-    tool: server.registerTool(name, {
-      description: sourceDescriptions[name as keyof typeof sourceDescriptions],
-      inputSchema: input,
-      annotations: { readOnlyHint: !write, ...write && { destructiveHint: true } },
-    }, async (args: unknown, { signal }: { signal: AbortSignal }): Promise<CallToolResult> => {
+  const registered = Object.entries(createMcpTools(session, source)).map(([name, { needs, config, run }]) => ({
+    needs,
+    tool: server.registerTool(name, config, async (args: unknown, { signal }): Promise<CallToolResult> => {
       try {
-        return { content: [{ type: 'text', text: await run(args, signal) }] };
+        return await run(args, signal);
       } catch (e) {
         if (e instanceof ToolCallError) return errorResult(e.code, e.message);
         return errorResult(ErrorCode.Internal, e instanceof Error ? e.message : String(e));
@@ -132,15 +82,8 @@ export function createMcpServer(session: Session, options: McpOptions) {
   const sync = () => {
     source.reset();
     const { tools: accepted } = session.status;
-    for (const { tool, write } of local) {
-      const enabled = accepted.includes('scripts_get') && (!write || accepted.includes('scripts_write'));
-      if (enabled !== tool.enabled) {
-        if (enabled) tool.enable();
-        else tool.disable();
-      }
-    }
-    for (const { name, tool } of registered) {
-      const enabled = accepted.includes(name);
+    for (const { needs, tool } of registered) {
+      const enabled = needs.every((name) => accepted.includes(name));
       if (enabled !== tool.enabled) {
         if (enabled) tool.enable();
         else tool.disable();

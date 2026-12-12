@@ -17,10 +17,12 @@ Pure TypeScript, no I/O. Two entry points:
 - `@violentmonkey/mcp-protocol`: constants (protocol version, error and close codes, `ToolCallError`) and inferred types. No runtime dependencies; this is all the client imports.
 - `@violentmonkey/mcp-protocol/schemas`: the zod schemas, imported by the server only. Contains:
 
-- `tools`: a map of tool name to `{ description, input, output, annotations }`. Used by the server to register MCP tools; the client only uses its inferred types.
+- `provider`: the methods Violentmonkey implements, as `{ input, output, readOnly }`. The server validates calls with it; the client only uses its inferred types.
 - Wire message types and the error code table (see [protocol.md](protocol.md)).
 
 ### `@violentmonkey/mcp` (server)
+
+Violentmonkey is a provider: it implements methods, and the server decides which tools agents see and builds them on those methods. The tools are defined in `packages/server/src/mcp-tools.ts`. Each one lists the provider methods it needs. Most pass straight through to one method; others, such as `scripts_edit`, combine several.
 
 Processes:
 
@@ -59,15 +61,15 @@ At most one extension connection is active.
 
 ## Capabilities
 
-The server's tool registry is the allow list. In `hello`, the client sends the names of the tools it has handlers for. The server exposes the intersection of that set and its own registry, and emits MCP `tools/list_changed` when it changes (connect, disconnect, replace).
+In `hello`, the client sends the names of the provider methods it has handlers for (the field is called `tools`). The server exposes the tools whose needed methods are all in that set, and emits MCP `tools/list_changed` when it changes (connect, disconnect, replace).
 
-- Unknown tool names from the client are ignored.
-- Old extension versions without e.g. `scripts_delete` simply do not get that tool.
+- Unknown method names from the client are ignored.
+- Old extension versions without e.g. `scripts_delete` simply do not get the tools that need it.
 - `vm_status` is always exposed and handled by the server itself.
 - Nothing else is listed until the extension reports it in `hello`. Before a connection, `tools/list` contains `vm_status` alone.
 - The exposed set is recomputed on every status change (connect, disconnect, replace), which is what `tools/list_changed` is for. On disconnect the set collapses back to `vm_status`, so the agent is never offered a tool that cannot work.
 
-An older extension that does not implement a tool omits it from `hello`, so the tool is never listed. Compatibility with older extensions needs no version checks.
+An older extension that does not implement a method omits it from `hello`, so tools that need it are never listed. Compatibility with older extensions needs no version checks. To keep it that way, never change what a provider method does: add a new method instead.
 
 Tab tools additionally require a grant: see [contract.md](contract.md#grants). Grants are held by the extension, not the server, so a call to a non-granted tab is a normal tool error (`403`), not a capability change.
 

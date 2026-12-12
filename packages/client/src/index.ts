@@ -8,16 +8,16 @@ import {
   ToolCallError,
   proofMessage,
   type ServerMessage,
-  type ToolInput,
-  type ToolName,
-  type ToolOutput,
+  type ProviderInput,
+  type ProviderMethod,
+  type ProviderOutput,
 } from '@violentmonkey/mcp-protocol';
 
 export type ClientStatus = 'idle' | 'connecting' | 'open' | 'closed';
 
-export type ToolHandler<N extends ToolName> = (
-  params: ToolInput<N>,
-) => ToolOutput<N> | Promise<ToolOutput<N>>;
+export type ProviderHandler<N extends ProviderMethod> = (
+  params: ProviderInput<N>,
+) => ProviderOutput<N> | Promise<ProviderOutput<N>>;
 
 type SocketLike = Pick<
   WebSocket,
@@ -349,7 +349,7 @@ export function createClient(options: ClientOptions) {
     get persistent() {
       return persistent;
     },
-    handle<N extends ToolName>(name: N, handler: ToolHandler<N>) {
+    handle<N extends ProviderMethod>(name: N, handler: ProviderHandler<N>) {
       handlers.set(name, handler);
     },
     /** When the next reconnect attempt is due (ms since epoch), while one is scheduled. */

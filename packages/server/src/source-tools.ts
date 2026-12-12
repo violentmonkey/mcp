@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ErrorCode, ToolCallError, type ToolOutput } from '@violentmonkey/mcp-protocol';
+import { ErrorCode, ToolCallError, type ProviderOutput } from '@violentmonkey/mcp-protocol';
 import type { Session } from './session';
 import { SourceText, invalid, conflict, MAX_OUTPUT_LENGTH, MAX_SOURCE_LENGTH } from './source-text';
 import { SourceSearch } from './source-search';
@@ -46,7 +46,6 @@ export const sourceInputs = {
 };
 
 export type SourceToolName = keyof typeof sourceInputs;
-export const localSourceNames = ['scripts_search', 'scripts_edit', 'scripts_replace_lines'] as const;
 export const sourceDescriptions: Record<SourceToolName, string> = {
   scripts_get: 'Read installed source as numbered plain text, with script ID, name, namespace, version, enabled state and Revision. ' +
     'By default, return the complete source; omit startLine/endLine for a full read. Use ranges only when a focused read is needed. ' +
@@ -103,7 +102,7 @@ export class SourceTools {
     this.reset();
     const epoch = this.session.epoch;
     const data = await this.session.callTool('scripts_get', { id }, epoch) as {
-      script: ToolOutput<'scripts_get'>['script'];
+      script: ProviderOutput<'scripts_get'>['script'];
     };
     this.checkEpoch(epoch);
     if (data.script.id !== id) throw new ToolCallError(ErrorCode.BadResponse, 'Extension returned a different script ID.');
@@ -126,21 +125,28 @@ export class SourceTools {
       source.numbered({ startLine: start, endLine: end });
   }
 
-  async edit(name: 'scripts_edit' | 'scripts_replace_lines', input: unknown) {
-    const args = name === 'scripts_edit' ? sourceInputs.scripts_edit.parse(input) : sourceInputs.scripts_replace_lines.parse(input);
+  edit(args: z.infer<typeof sourceInputs.scripts_edit>) {
+    return this.save(args, source => planEdits(source, args.edits));
+  }
+
+  replaceLines(args: z.infer<typeof sourceInputs.scripts_replace_lines>) {
+    return this.save(args, source => {
+      const edits = args.blocks.map(block => source.lineEdit(block, block.content));
+      return { code: source.replace(edits), count: args.blocks.length, edits };
+    });
+  }
+
+  private async save(
+    args: { id: number; expectedRevision: string },
+    getPlan: (source: SourceText) => ReturnType<typeof planEdits>,
+  ) {
     if (this.editing.has(args.id)) conflict('Another edit for this script is in progress. Re-read after it finishes.');
     this.editing.add(args.id);
     try {
       const current = await this.read(args.id);
       const { source, epoch } = current;
       if (source.revision !== args.expectedRevision) conflict('Source revision changed. Read it again before editing.');
-      let plan;
-      if ('edits' in args) {
-        plan = planEdits(source, args.edits);
-      } else {
-        const edits = args.blocks.map(block => source.lineEdit(block, block.content));
-        plan = { code: source.replace(edits), count: args.blocks.length, edits };
-      }
+      const plan = getPlan(source);
       const after = new SourceText(plan.code);
       const summary = `Status: saved\nScript ID: ${args.id}\nBlocks: ${plan.count}\n` +
         `Revision: ${after.revision}\nChanged: ${plan.code !== current.script.code}\n` +

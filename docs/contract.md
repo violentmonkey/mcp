@@ -73,14 +73,14 @@ The server registers every tool but exposes only what the extension reports.
 
 - Before `hello`, only `vm_status` is enabled. It is handled by the server, and it is how
   the agent discovers the connect URL.
-- On `hello`, the exposed set is the intersection of the server registry and the names in
-  `hello.tools`, minus anything filtered by `--readonly`.
+- On `hello`, a tool is exposed if every provider method it needs is in `hello.tools` and
+  allowed by `--readonly`.
 - On any status change (connect, disconnect, replace) the set is recomputed and
   `notifications/tools/list_changed` is sent.
 - On disconnect the set collapses back to `vm_status` alone.
 
-An extension that does not implement a tool omits it from `hello.tools`, so the tool is
-never listed. Compatibility with older extensions needs no special handling.
+An extension that does not implement a method omits it from `hello.tools`, so tools that
+need it are never listed. Compatibility with older extensions needs no special handling.
 
 ## Privacy settings
 

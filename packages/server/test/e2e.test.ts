@@ -9,7 +9,7 @@ import { Hono } from 'hono';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { createClient, ToolCallError, type McpClient } from '@violentmonkey/mcp-client';
-import { CloseCode, SECRET_PATTERN, type ToolOutput } from '@violentmonkey/mcp-protocol';
+import { CloseCode, SECRET_PATTERN, type ProviderOutput } from '@violentmonkey/mcp-protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WebSocketServer } from 'ws';
 import { startServer, type RunningServer } from '../src/index';
@@ -281,7 +281,7 @@ describe('violentmonkey mcp', () => {
 
   it('discovers named handlers and preserves correlated calls and reports', async () => {
     const ext = extension();
-    const records: Array<ToolOutput<'script_results'>['entries'][number]> = [];
+    const records: Array<ProviderOutput<'script_results'>['entries'][number]> = [];
     const inputs: unknown[] = [];
     const scripts = [{
       scriptId: 1,
@@ -567,7 +567,7 @@ describe('read-only mode', () => {
       });
       const res = await mcp.callTool({ name: 'scripts_delete', arguments: { id: 1 } });
       expect(res.isError).toBe(true);
-      expect(JSON.stringify(res.content)).toContain('not found');
+      expect(JSON.stringify(res.content)).toContain('disabled');
     } finally {
       ext.close();
       await mcp.close();
