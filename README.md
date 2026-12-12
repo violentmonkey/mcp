@@ -103,7 +103,8 @@ Exposing the server beyond localhost (`--host 0.0.0.0`) is your responsibility; 
 | Tool | Description | Annotations | Added in Violentmonkey |
 | --- | --- | --- | --- |
 | `vm_status` | Whether the extension is connected, its version, and the connect URL. Works even when disconnected. | read-only | — |
-| `scripts_list` | List scripts (id, name, namespace, version, enabled, matches). | read-only | 2.49.5 |
+| `scripts_list` | List scripts (id, name, namespace, version, enabled). | read-only | 2.49.5 |
+| `scripts_for_url` | List scripts that apply to a page URL. | read-only | unreleased |
 | `scripts_get` | Read numbered, LF-normalized source with optional ranges and a revision. | read-only | 2.49.5 |
 | `scripts_search` | Search source using isolated JavaScript RegExp. | read-only | server |
 | `scripts_edit` | Apply exact `old`/`new` edits with revision checks and changed-line feedback. | destructive | server |

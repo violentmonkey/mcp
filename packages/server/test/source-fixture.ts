@@ -29,7 +29,7 @@ export async function fixture(options: { readonly?: boolean; code?: string } = {
         if (request.type !== 'call') return;
         queueMicrotask(async () => {
           try {
-            const script = { id: request.params.id, name: 'Fixture', enabled: true, matches: [] };
+            const script = { id: request.params.id, name: 'Fixture', enabled: true };
             let result;
             if (request.tool === 'scripts_get') {
               readCount++;

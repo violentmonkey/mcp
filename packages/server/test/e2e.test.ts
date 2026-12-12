@@ -36,7 +36,7 @@ async function waitFor(check: () => boolean, timeout = 3000) {
   }
 }
 
-const summary = { id: 1, name: 'demo', enabled: true, matches: ['*://example.com/*'] };
+const summary = { id: 1, name: 'demo', enabled: true };
 
 describe('violentmonkey mcp', () => {
   let port: number;
@@ -101,6 +101,15 @@ describe('violentmonkey mcp', () => {
 
     const res = await mcp.callTool({ name: 'scripts_list', arguments: {} });
     expect(res.structuredContent).toEqual({ scripts: [summary] });
+  });
+
+  it('drops URL rules sent by older extensions', async () => {
+    const ext = extension();
+    ext.handle('scripts_list', () => ({ scripts: [{ ...summary, matches: ['*://private.example/*'] }] }));
+    ext.connect();
+    await waitFor(() => ext.status === 'open');
+    const res = await mcp.callTool({ name: 'scripts_list', arguments: {} });
+    expect(JSON.stringify(res)).not.toContain('private.example');
   });
 
   it('forwards scripts_write and returns whether the script was created', async () => {

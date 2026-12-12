@@ -82,10 +82,31 @@ The server registers every tool but exposes only what the extension reports.
 An extension that does not implement a tool omits it from `hello.tools`, so the tool is
 never listed. Compatibility with older extensions needs no special handling.
 
+## Privacy settings
+
+The user can limit what the extension sends about granted tabs:
+
+| Setting | Values | Result |
+| --- | --- | --- |
+| Tab URL | full, without query string and fragment, hidden | `url` is trimmed or empty, and `urlRedacted` is `'trimmed'` or `'hidden'` |
+| Tab title | shown, hidden | `title` is empty, and `titleHidden` is `true` |
+
+They apply to every tool that returns a tab's URL or title: `tabs_list`, `tab_scripts` and
+`tab_reload`. `url` and `title` are always present, because older servers require them.
+`urlRedacted: 'trimmed'` is set whenever the setting is on, even if there was nothing to
+remove.
+
+The extension applies the settings before sending, so hidden values never reach the server.
+Source code, logs and handler results are not filtered and may still contain them.
+
+The tab tools only need a `tabId`. The extension shows it next to each granted tab, so the
+user can tell the agent which tab to use when its URL and title are hidden.
+
 ## Tools
 
 | Tool | Grant | Annotation |
 | --- | --- | --- |
+| `scripts_for_url` | — | read-only |
 | `tabs_list` | — | read-only |
 | `tab_scripts` | tab | read-only |
 | `tab_reload` | tab | idempotent |
@@ -94,6 +115,30 @@ never listed. Compatibility with older extensions needs no special handling.
 | `script_handlers` | tab | read-only |
 | `script_call` | tab | destructive, open-world |
 | `script_results` | tab | read-only |
+
+### `scripts_for_url`
+
+List the installed scripts that apply to a page.
+
+```ts
+input:  { url: string }     // full page URL
+output: {
+  scripts: Array<{
+    id: number;
+    name: string;
+    namespace?: string;
+    version?: string;
+    enabled: boolean;
+  }>;
+}
+```
+
+Uses the extension's matcher, including the user's custom rules, and also returns disabled
+scripts that match. An invalid URL fails with `400`.
+
+Script summaries do not include URL rules in any tool, since they can reveal private sites.
+The server drops `matches` if the extension sends it. Extensions should keep sending it,
+possibly empty, because servers before 0.4.0 require it.
 
 ### `tabs_list`
 
@@ -105,7 +150,9 @@ output: {
   tabs: Array<{
     tabId: number;
     url: string;
+    urlRedacted?: 'trimmed' | 'hidden';
     title: string;
+    titleHidden?: boolean;
   }>;
 }
 ```
@@ -121,6 +168,7 @@ Report what the extension attempted to run on a tab's current document.
 input:  { tabId: number }
 output: {
   url: string;
+  urlRedacted?: 'trimmed' | 'hidden';
   loadId: string;
   scripts: Array<{
     id: number;
@@ -153,7 +201,12 @@ Reload a tab so the extension re-injects.
 
 ```ts
 input:  { tabId: number }
-output: { tabId: number; url: string; loadId: string }
+output: {
+  tabId: number;
+  url: string;
+  urlRedacted?: 'trimmed' | 'hidden';
+  loadId: string;
+}
 ```
 
 Pure reload: no navigation, no URL parameter. A granted tab belongs to the user, and
@@ -344,7 +397,7 @@ Existing codes apply unchanged. A few are worth restating:
 | Code | Meaning here |
 | --- | --- |
 | `403` | Tab not granted, or the user revoked the grant |
-| `400` | `scripts_test_match` received a `code` whose metadata block cannot be parsed, or `script_call` reused a `callId` with different arguments |
+| `400` | `scripts_for_url` received an invalid `url`; `scripts_test_match` received a `code` whose metadata block cannot be parsed, or `script_call` reused a `callId` with different arguments |
 | `404` | `script_call` named a handler that is not registered in that frame |
 
 `503` still means the extension is not connected, which is also why the tool list is
@@ -357,9 +410,6 @@ empty apart from `vm_status`.
   It can only call handlers that a userscript explicitly registers with `GM.mcp`, which
   run with that script's own permissions. An agent that needs to operate a page generally
   should use an extension built for it.
-- `scripts_for_url` / `getMatchedScripts(url)`. It only works on installed scripts, so
-  using it requires installing the thing you are unsure about, and `tab_scripts` already
-  answers the same question for the page the user is on.
 - Navigating a granted tab.
 - Persisting grants across restarts.
 

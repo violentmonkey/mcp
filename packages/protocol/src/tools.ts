@@ -6,17 +6,22 @@ export const scriptSummary = z.object({
   namespace: z.string().optional(),
   version: z.string().optional(),
   enabled: z.boolean(),
-  matches: z.array(z.string()),
 });
 
 export const scriptDetail = scriptSummary.extend({
   code: z.string(),
 });
 
+/** Set when the user chose to limit the tab URLs sent to agents. */
+const urlRedacted = z.enum(['trimmed', 'hidden']).optional()
+  .describe('Set by the user\'s privacy settings. "trimmed": url has no query string or fragment; "hidden": url is empty');
+
 export const tabSummary = z.object({
   tabId: z.number().int(),
   url: z.string(),
+  urlRedacted,
   title: z.string(),
+  titleHidden: z.boolean().optional().describe('The user chose to hide tab titles, so title is empty'),
 });
 
 export const tabScript = z.object({
@@ -115,6 +120,15 @@ export const tools = {
     output: z.object({ scripts: z.array(scriptSummary) }),
     annotations: { readOnlyHint: true },
   }),
+  scripts_for_url: defineTool({
+    title: 'List scripts for a URL',
+    description: 'List installed userscripts that apply to a page URL, including disabled ones.',
+    input: z.object({
+      url: z.string().describe('Full page URL, including any query string or fragment'),
+    }),
+    output: z.object({ scripts: z.array(scriptSummary) }),
+    annotations: { readOnlyHint: true },
+  }),
   scripts_get: defineTool({
     title: 'Get script',
     description: 'Get a userscript with its metadata and full source code.',
@@ -169,6 +183,7 @@ export const tools = {
     input: z.object({ tabId }),
     output: z.object({
       url: z.string(),
+      urlRedacted,
       loadId: z.string().describe('Identifies the document these results came from'),
       scripts: z.array(tabScript),
     }),
@@ -183,6 +198,7 @@ export const tools = {
     output: z.object({
       tabId: z.number().int(),
       url: z.string(),
+      urlRedacted,
       loadId: z.string(),
     }),
     annotations: { idempotentHint: true },
