@@ -116,6 +116,50 @@ describe('violentmonkey mcp', () => {
     expect(updated.structuredContent).toMatchObject({ created: false, script: { id: 1 } });
   });
 
+  it('applies structured source edits over HTTP and WebSocket with LF-normalized line breaks', async () => {
+    const ext = extension();
+    let code = 'a\nb\nc\n';
+    const writes: unknown[] = [];
+    ext.handle('scripts_get', () => ({ script: { ...summary, code } }));
+    ext.handle('scripts_write', input => {
+      writes.push(input);
+      code = input.code;
+      return { script: summary, created: false };
+    });
+    ext.connect();
+    await waitFor(() => ext.status === 'open');
+    const tool = (await mcp.listTools()).tools.find(tool => tool.name === 'apply_diff')!;
+    expect(Object.keys(tool.inputSchema.properties!)).toEqual(['id', 'expected_revision', 'edits']);
+    for (const eol of ['\n', '\r\n', '\r']) {
+      for (const [old, replacement, expected] of [
+        ['b', `b${eol}`, 'a\nb\n\nc\n'],
+        ['b', '', 'a\n\nc\n'],
+        ['b', "\"quoted\"\\n$&$`$'$$", "a\n\"quoted\"\\n$&$`$'$$\nc\n"],
+        ['a\nb', 'a1\r\nb1', 'a1\nb1\nc\n'],
+        ['b', 'b1\nb2', 'a\nb1\nb2\nc\n'],
+      ]) {
+        code = `a${eol}b${eol}c${eol}`;
+        const read = await mcp.callTool({ name: 'scripts_get', arguments: { id: 1 } });
+        const text = (read.content as Array<{ text: string }>).map(item => item.text).join('\n');
+        expect(text).not.toContain('\r');
+        const expected_revision = /Revision: ([a-f0-9]{64})/.exec(text)![1]!;
+        const before = writes.length;
+        const result = await mcp.callTool({
+          name: 'apply_diff', arguments: { id: 1, expected_revision, edits: [{ old: old!, new: replacement! }] },
+        });
+        expect(result.isError).not.toBe(true);
+        const feedback = (result.content as Array<{ text: string }>).map(item => item.text).join('\n');
+        expect(feedback).toContain('Changed lines (new line numbers; deletions include nearby context):');
+        expect(feedback).toMatch(/^\d+ \| /m);
+        if (old === 'b' && replacement === 'b1\nb2') expect(feedback).toContain('2 | b1\n3 | b2');
+        if (old === 'a\nb') expect(feedback).toContain('1 | a1\n2 | b1');
+        expect(code).toBe(expected);
+        expect(writes).toHaveLength(before + 1);
+        expect(writes[before]).toEqual({ id: 1, code: expected });
+      }
+    }
+  });
+
   it('only lists tools supported by the extension while connected', async () => {
     const ext = extension();
     ext.handle('scripts_list', () => ({ scripts: [] }));

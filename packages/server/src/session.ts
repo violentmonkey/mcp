@@ -104,6 +104,12 @@ export class Session {
   private pending = new Map<string, Pending>();
   private listeners = new Set<() => void>();
   private nextId = 0;
+  private connectionEpoch = 0;
+
+  /** Changes for every accepted replacement/disconnect, even when source bytes are equal. */
+  get epoch() {
+    return this.connectionEpoch;
+  }
   private pairingKey?: string;
   private lastError?: SessionStatus['lastError'];
 
@@ -311,6 +317,7 @@ export class Session {
   private replace(next: Connection) {
     const prev = this.conn;
     this.conn = next;
+    this.connectionEpoch++;
     if (prev) {
       this.rejectPending(prev, 'Violentmonkey connection was replaced');
       clearTimeout(prev.idleTimer);
@@ -324,6 +331,7 @@ export class Session {
     this.rejectPending(conn, 'Violentmonkey disconnected');
     if (this.conn === conn) {
       this.conn = undefined;
+      this.connectionEpoch++;
       this.emit();
     }
   }
@@ -364,7 +372,10 @@ export class Session {
     return !this.options.readonly || isReadOnlyTool(name);
   }
 
-  async callTool(name: ToolName, params: unknown): Promise<unknown> {
+  async callTool(name: ToolName, params: unknown, expectedEpoch?: number): Promise<unknown> {
+    if (expectedEpoch !== undefined && expectedEpoch !== this.epoch) {
+      throw new ToolCallError(ErrorCode.NotConnected, 'Extension connection changed before tool dispatch.');
+    }
     if (!this.isAllowed(name)) {
       throw new ToolCallError(ErrorCode.Denied, `${name} is disabled in read-only mode`);
     }

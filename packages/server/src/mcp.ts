@@ -4,6 +4,7 @@ import { ErrorCode, ToolCallError } from '@violentmonkey/mcp-protocol';
 import { toolNames, tools } from '@violentmonkey/mcp-protocol/schemas';
 import { z } from 'zod';
 import type { Session } from './session';
+import { SourceTools, sourceInputs, sourceDescriptions } from './source-tools';
 
 export interface McpOptions {
   version: string;
@@ -30,6 +31,7 @@ function errorResult(code: number, message: string): CallToolResult {
 
 export function createMcpServer(session: Session, options: McpOptions) {
   const server = new McpServer({ name: '@violentmonkey/mcp', version: options.version });
+  const source = new SourceTools(session);
 
   server.registerTool(
     'vm_status',
@@ -64,13 +66,17 @@ export function createMcpServer(session: Session, options: McpOptions) {
         name,
         {
           title: def.title,
-          description: def.description,
-          inputSchema: def.input,
-          outputSchema: def.output,
+          description: name === 'scripts_get' ? sourceDescriptions.scripts_get : def.description,
+          inputSchema: name === 'scripts_get' ? sourceInputs.scripts_get : def.input,
+          ...name !== 'scripts_get' && { outputSchema: def.output },
           annotations: def.annotations,
         },
         async (args: unknown): Promise<CallToolResult> => {
           try {
+            if (name === 'scripts_get') {
+              const text = await source.get(sourceInputs.scripts_get.parse(args));
+              return { content: [{ type: 'text', text }] };
+            }
             const structuredContent = await session.callTool(name, args);
             return {
               content: [{ type: 'text', text: JSON.stringify(structuredContent) }],
@@ -85,8 +91,45 @@ export function createMcpServer(session: Session, options: McpOptions) {
     };
   });
 
+  const local = [
+    {
+      name: 'regex_search', input: sourceInputs.regex_search, write: false,
+      run: (args: unknown) => source.find(sourceInputs.regex_search.parse(args)),
+    },
+    {
+      name: 'apply_diff', input: sourceInputs.apply_diff, write: true,
+      run: (args: unknown) => source.edit('apply_diff', args),
+    },
+    {
+      name: 'line_replace', input: sourceInputs.line_replace, write: true,
+      run: (args: unknown) => source.edit('line_replace', args),
+    },
+  ].map(({ name, input, run, write }) => ({
+    name, write,
+    tool: server.registerTool(name, {
+      description: sourceDescriptions[name as keyof typeof sourceDescriptions],
+      inputSchema: input,
+      annotations: { readOnlyHint: !write, ...write && { destructiveHint: true } },
+    }, async (args: unknown): Promise<CallToolResult> => {
+      try {
+        return { content: [{ type: 'text', text: await run(args) }] };
+      } catch (e) {
+        if (e instanceof ToolCallError) return errorResult(e.code, e.message);
+        return errorResult(ErrorCode.Internal, e instanceof Error ? e.message : String(e));
+      }
+    }),
+  }));
+
   const sync = () => {
+    source.reset();
     const { tools: accepted } = session.status;
+    for (const { tool, write } of local) {
+      const enabled = accepted.includes('scripts_get') && (!write || accepted.includes('scripts_write'));
+      if (enabled !== tool.enabled) {
+        if (enabled) tool.enable();
+        else tool.disable();
+      }
+    }
     for (const { name, tool } of registered) {
       const enabled = accepted.includes(name);
       if (enabled !== tool.enabled) {
@@ -98,5 +141,11 @@ export function createMcpServer(session: Session, options: McpOptions) {
   sync();
   const unsubscribe = session.onChange(sync);
 
-  return { server, dispose: unsubscribe };
+  return {
+    server,
+    dispose: () => {
+      unsubscribe();
+      void source.dispose();
+    },
+  };
 }
