@@ -4,7 +4,7 @@ Read, search and incrementally edit installed userscripts without executing thei
 
 ## Reading and line endings
 
-`scripts_get({ id, start_line?, end_line? })` returns one numbered plain-text response with script ID, enabled state and Revision. Without a range it reads the complete source. Line numbers are one-based and inclusive; display prefixes must not be written back as code.
+`scripts_get({ id, startLine?, endLine? })` returns one numbered plain-text response with script ID, name, namespace, version, enabled state and Revision. Without a range it reads the complete source. Line numbers are one-based and inclusive; display prefixes must not be written back as code.
 
 CRLF and CR line breaks are normalized to LF for reading, searching and editing. Blank-line counts and the presence or absence of an EOF newline are preserved. Empty source has one empty display line; a terminal newline adds no phantom line. Invalid or out-of-EOF ranges fail rather than being clamped.
 
@@ -19,31 +19,31 @@ Source reads are limited to 100,000 UTF-16 units. Oversized reads fail explicitl
   "id": 1,
   "pattern": "const\\s+(\\w+)",
   "flags": "g",
-  "context_before": 1,
-  "context_after": 1,
-  "max_results": 20
+  "contextBefore": 1,
+  "contextAfter": 1,
+  "maxResults": 20
 }
 ```
 
-`regex_search` searches the complete LF-normalized source using JavaScript RegExp, including lookaround and backreferences. Inputs are `id`, `pattern`, optional `flags`, `literal`, `context_before`, `context_after`, and `max_results`. Flags are unique `g`, `i`, `m`, `s`, `u`; explicit flags override `/pattern/flags`. `literal: true` searches for literal text.
+`scripts_search` searches the complete LF-normalized source using JavaScript RegExp, including lookaround and backreferences. Inputs are `id`, `pattern`, optional `flags`, `literal`, `contextBefore`, `contextAfter`, and `maxResults`. Flags are unique `g`, `i`, `m`, `s`, `u`; explicit flags override `/pattern/flags`. `literal: true` searches for literal text.
 
-Results include one-based lines, zero-based UTF-16 columns, escaped matched text, capture groups and numbered context. Unmatched captures are `null`. `Truncated: true` means another match was found beyond the requested result count. Context and output budgets can reject oversized responses.
+Results include one-based lines, zero-based UTF-16 columns, escaped matched text, capture groups and numbered context. Unmatched captures are `null`. `Truncated: true` means there are more matches than were returned, because of `maxResults` or the output limit. Lines that are too long to show are left out of the result; the match position is still returned.
 
-The isolated worker never executes userscript source. There is no regex execution deadline: pathological patterns can run until completion or connection closure. Disconnect, connection replacement and server disposal terminate active workers. Limits are 4096 pattern UTF-16 units, 20 context lines each side, four concurrent searches, bounded worker memory, and 100 results by default with a maximum of 1000.
+The isolated worker never executes userscript source. Searches stop after 5 seconds, or when the request is cancelled or the connection closes. Limits are 4096 pattern UTF-16 units, 20 context lines each side, four concurrent searches, bounded worker memory, and 100 results by default with a maximum of 1000.
 
 ## Exact substring edits
 
 ```json
 {
   "id": 1,
-  "expected_revision": "<Revision from scripts_get>",
+  "expectedRevision": "<Revision from scripts_get>",
   "edits": [
     { "old": "value = 1", "new": "value = 2" }
   ]
 }
 ```
 
-`apply_diff` accepts structured `edits: [{ old, new, replaceAll? }]`, not marker-based diff text or line hints. Source and edit CRLF/CR line breaks are normalized to LF, and saves use LF.
+`scripts_edit` accepts structured `edits: [{ old, new, replaceAll? }]`, not marker-based diff text or line hints. Source and edit CRLF/CR line breaks are normalized to LF, and saves use LF.
 
 `old` must be a nonempty exact substring after normalization. It may span lines or cover part of a line. By default it must occur exactly once, counting overlapping candidate occurrences. Missing or ambiguous matches reject the batch; include more context to disambiguate.
 
@@ -62,14 +62,14 @@ For installed source `a\r\nb\r\nc\r\n`, `old: "a\nb"` matches across lines. The 
 
 ## Line-range edits
 
-Use `line_replace` for long ranges:
+Use `scripts_replace_lines` for long ranges:
 
 ```json
 {
   "id": 1,
-  "expected_revision": "<Revision from scripts_get>",
+  "expectedRevision": "<Revision from scripts_get>",
   "blocks": [
-    { "start_line": 4, "end_line": 5, "content": "const value = 2;" }
+    { "startLine": 4, "endLine": 5, "content": "const value = 2;" }
   ]
 }
 ```
@@ -84,15 +84,15 @@ Oversized previews return the portion that fits and explicitly say `Changed line
 
 A normalization-only save can report `Changed: true` while saying that the text is unchanged after LF normalization. A true text no-op has no changed-line preview.
 
-All edits require `expected_revision`. Keep exact source evidence, combine related edits in one batch, and never guess or retry uncertain writes blindly. The server checks the revision, plans against one source, builds the response, then re-reads the **raw installed string** before one `scripts_write({id,code})`. Any detected change, including only line endings, rejects the save. Concurrent edits of the same script through one connection are rejected.
+All edits require `expectedRevision`. Keep exact source evidence, combine related edits in one batch, and never guess or retry uncertain writes blindly. The server checks the revision, plans against one source, builds the response, then re-reads the **raw installed string** before one `scripts_write({id,code})`. Any detected change, including only line endings, rejects the save. Concurrent edits of the same script through one connection are rejected.
 
 **The final read and write are not atomic.** Another browser writer can still change source between them. Equal-content replacement is not detected, and there is no transactional metadata rollback. An error after save dispatch reports an uncertain outcome; read and reconcile actual state before retrying.
 
 ## Limits
 
 - Source and final output code: 8,000,000 UTF-16 units.
-- `apply_diff`: 100 entries, at most 100,000 expanded replacements; each `old`/`new` is limited to 8,000,000 UTF-16 units.
-- `line_replace`: 100 blocks.
+- `scripts_edit`: 100 entries, at most 100,000 expanded replacements; each `old`/`new` is limited to 8,000,000 UTF-16 units.
+- `scripts_replace_lines`: 100 blocks.
 - Source-tool inputs are strict objects; unknown fields fail. Over-budget edits are rejected, never silently dropped.
 - These tools do not redact URLs from source. Read and search are discovery, not authorization to edit stale content.
 

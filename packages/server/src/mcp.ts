@@ -102,16 +102,16 @@ export function createMcpServer(session: Session, options: McpOptions) {
 
   const local = [
     {
-      name: 'regex_search', input: sourceInputs.regex_search, write: false,
-      run: (args: unknown) => source.find(sourceInputs.regex_search.parse(args)),
+      name: 'scripts_search', input: sourceInputs.scripts_search, write: false,
+      run: (args: unknown, signal: AbortSignal) => source.find(sourceInputs.scripts_search.parse(args), signal),
     },
     {
-      name: 'apply_diff', input: sourceInputs.apply_diff, write: true,
-      run: (args: unknown) => source.edit('apply_diff', args),
+      name: 'scripts_edit', input: sourceInputs.scripts_edit, write: true,
+      run: (args: unknown) => source.edit('scripts_edit', args),
     },
     {
-      name: 'line_replace', input: sourceInputs.line_replace, write: true,
-      run: (args: unknown) => source.edit('line_replace', args),
+      name: 'scripts_replace_lines', input: sourceInputs.scripts_replace_lines, write: true,
+      run: (args: unknown) => source.edit('scripts_replace_lines', args),
     },
   ].map(({ name, input, run, write }) => ({
     name, write,
@@ -119,9 +119,9 @@ export function createMcpServer(session: Session, options: McpOptions) {
       description: sourceDescriptions[name as keyof typeof sourceDescriptions],
       inputSchema: input,
       annotations: { readOnlyHint: !write, ...write && { destructiveHint: true } },
-    }, async (args: unknown): Promise<CallToolResult> => {
+    }, async (args: unknown, { signal }: { signal: AbortSignal }): Promise<CallToolResult> => {
       try {
-        return { content: [{ type: 'text', text: await run(args) }] };
+        return { content: [{ type: 'text', text: await run(args, signal) }] };
       } catch (e) {
         if (e instanceof ToolCallError) return errorResult(e.code, e.message);
         return errorResult(ErrorCode.Internal, e instanceof Error ? e.message : String(e));

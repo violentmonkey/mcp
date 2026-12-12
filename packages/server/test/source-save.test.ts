@@ -8,11 +8,11 @@ describe('server-rechecked source saves through the original extension API', () 
     const f = await fixture();
     const before = f.code;
     const read = await f.call('scripts_get', { id: 1 });
-    const result = await f.call('line_replace', {
-      id: 1, expected_revision: revision(read.text),
+    const result = await f.call('scripts_replace_lines', {
+      id: 1, expectedRevision: revision(read.text),
       blocks: [
-        { start_line: 5, end_line: 5, content: 'const x2 = 20;' },
-        { start_line: 4, end_line: 4, content: 'const x = 10;' },
+        { startLine: 5, endLine: 5, content: 'const x2 = 20;' },
+        { startLine: 4, endLine: 4, content: 'const x = 10;' },
       ],
     });
     expect(result.isError).not.toBe(true);
@@ -28,22 +28,22 @@ describe('server-rechecked source saves through the original extension API', () 
     const f = await fixture();
     const read = await f.call('scripts_get', { id: 1 });
     const original = f.code;
-    const expected_revision = revision(read.text);
+    const expectedRevision = revision(read.text);
     for (const blocks of [
-      [{ start_line: 4, end_line: 5, content: 'x' }, { start_line: 5, end_line: 5, content: 'y' }],
-      [{ start_line: 4, end_line: 4, content: 'x' }, { start_line: 100, end_line: 100, content: 'y' }],
-      [{ start_line: 4, end_line: 4, content: 'x' }, { start_line: 5, content: 'y' }],
-    ]) expect((await f.call('line_replace', { id: 1, expected_revision, blocks })).isError).toBe(true);
-    expect((await f.call('apply_diff', {
-      id: 1, expected_revision, edits: [{ old: 'const x = 1;', new: 'ok' }, { old: 'missing', new: 'bad' }],
+      [{ startLine: 4, endLine: 5, content: 'x' }, { startLine: 5, endLine: 5, content: 'y' }],
+      [{ startLine: 4, endLine: 4, content: 'x' }, { startLine: 100, endLine: 100, content: 'y' }],
+      [{ startLine: 4, endLine: 4, content: 'x' }, { startLine: 5, content: 'y' }],
+    ]) expect((await f.call('scripts_replace_lines', { id: 1, expectedRevision, blocks })).isError).toBe(true);
+    expect((await f.call('scripts_edit', {
+      id: 1, expectedRevision, edits: [{ old: 'const x = 1;', new: 'ok' }, { old: 'missing', new: 'bad' }],
     })).isError).toBe(true);
     f.code += '// changed externally\n';
-    for (const name of ['apply_diff', 'line_replace']) {
+    for (const name of ['scripts_edit', 'scripts_replace_lines']) {
       expect((await f.call(name, {
-        id: 1, expected_revision,
-        ...name === 'apply_diff'
+        id: 1, expectedRevision,
+        ...name === 'scripts_edit'
           ? { edits: [{ old: 'const x = 1;', new: 'bad' }] }
-          : { blocks: [{ start_line: 4, end_line: 4, content: 'bad' }] },
+          : { blocks: [{ startLine: 4, endLine: 4, content: 'bad' }] },
       })).text).toContain('revision changed');
     }
     expect(f.writes).toEqual([]);
@@ -53,8 +53,8 @@ describe('server-rechecked source saves through the original extension API', () 
   it('saves an exact literal no-op without requiring temporary IDs', async () => {
     const f = await fixture();
     const read = await f.call('scripts_get', { id: 1 });
-    const result = await f.call('apply_diff', {
-      id: 1, expected_revision: revision(read.text), edits: [{ old: 'const x = 1;', new: 'const x = 1;' }],
+    const result = await f.call('scripts_edit', {
+      id: 1, expectedRevision: revision(read.text), edits: [{ old: 'const x = 1;', new: 'const x = 1;' }],
     });
     expect(result.text).toContain('Changed: false');
     expect(result.isError).not.toBe(true);
@@ -64,13 +64,13 @@ describe('server-rechecked source saves through the original extension API', () 
   it('allows a corrected batch after failed planning without writing the failed batch', async () => {
     const f = await fixture();
     const read = await f.call('scripts_get', { id: 1 });
-    const expected_revision = revision(read.text);
+    const expectedRevision = revision(read.text);
     const edit = { old: 'const x = 1;', new: 'const x = 3;' };
-    expect((await f.call('apply_diff', {
-      id: 1, expected_revision, edits: [edit, { old: 'absent', new: 'bad' }],
+    expect((await f.call('scripts_edit', {
+      id: 1, expectedRevision, edits: [edit, { old: 'absent', new: 'bad' }],
     })).isError).toBe(true);
     expect(f.writes).toHaveLength(0);
-    expect((await f.call('apply_diff', { id: 1, expected_revision, edits: [edit] })).isError).not.toBe(true);
+    expect((await f.call('scripts_edit', { id: 1, expectedRevision, edits: [edit] })).isError).not.toBe(true);
     expect(f.writes).toHaveLength(1);
   });
 
@@ -80,8 +80,8 @@ describe('server-rechecked source saves through the original extension API', () 
     const epoch = f.session.epoch;
     // Replace the connection during the final pre-save read.
     f.control.beforeRead = count => { if (count === 3) f.connectExtension(); };
-    const result = await f.call('apply_diff', {
-      id: 1, expected_revision: revision(read.text), edits: [{ old: 'const x = 1;', new: 'new' }],
+    const result = await f.call('scripts_edit', {
+      id: 1, expectedRevision: revision(read.text), edits: [{ old: 'const x = 1;', new: 'new' }],
     });
     expect(result.isError).toBe(true);
     expect(result.text).toContain('connection was replaced');
@@ -93,8 +93,8 @@ describe('server-rechecked source saves through the original extension API', () 
   it('works with the original extension response and sends no new extension fields', async () => {
     const f = await fixture();
     const read = await f.call('scripts_get', { id: 1 });
-    const result = await f.call('apply_diff', {
-      id: 1, expected_revision: revision(read.text), edits: [{ old: 'const x = 1;', new: 'const x = 3;' }],
+    const result = await f.call('scripts_edit', {
+      id: 1, expectedRevision: revision(read.text), edits: [{ old: 'const x = 1;', new: 'const x = 3;' }],
     });
     expect(result.isError).not.toBe(true);
     expect(f.writes).toHaveLength(1);
@@ -102,17 +102,17 @@ describe('server-rechecked source saves through the original extension API', () 
   });
 
   it('rejects source changes discovered by the final pre-save re-read', async () => {
-    for (const name of ['apply_diff', 'line_replace']) {
+    for (const name of ['scripts_edit', 'scripts_replace_lines']) {
       const f = await fixture();
       const read = await f.call('scripts_get', { id: 1 });
       const external = f.code + '// external\n';
       // One public read, then edit-planning read, then final pre-save read.
       f.control.beforeRead = count => { if (count === 3) f.code = external; };
       const result = await f.call(name, {
-        id: 1, expected_revision: revision(read.text),
-        ...name === 'apply_diff'
+        id: 1, expectedRevision: revision(read.text),
+        ...name === 'scripts_edit'
           ? { edits: [{ old: 'const x = 1;', new: 'new' }] }
-          : { blocks: [{ start_line: 4, end_line: 4, content: 'new' }] },
+          : { blocks: [{ startLine: 4, endLine: 4, content: 'new' }] },
       });
       expect(result.isError).toBe(true);
       expect(result.text).toContain('changed during edit planning');
@@ -126,8 +126,8 @@ describe('server-rechecked source saves through the original extension API', () 
     const read = await f.call('scripts_get', { id: 1 });
     const planned = f.code.replace('const x = 1;', 'const x = 9;');
     f.control.beforeWrite = () => { f.code += '// concurrent browser edit\n'; };
-    const result = await f.call('line_replace', {
-      id: 1, expected_revision: revision(read.text), blocks: [{ start_line: 4, end_line: 4, content: 'const x = 9;' }],
+    const result = await f.call('scripts_replace_lines', {
+      id: 1, expectedRevision: revision(read.text), blocks: [{ startLine: 4, endLine: 4, content: 'const x = 9;' }],
     });
     expect(result.isError).not.toBe(true);
     expect(result.text).toContain('not atomic');
@@ -141,10 +141,10 @@ describe('server-rechecked source saves through the original extension API', () 
     let release!: () => void;
     f.control.delayWrite = new Promise<void>(resolve => { release = resolve; });
     const args = {
-      id: 1, expected_revision: revision(read.text), edits: [{ old: 'const x = 1;', new: 'const x = 1;' }],
+      id: 1, expectedRevision: revision(read.text), edits: [{ old: 'const x = 1;', new: 'const x = 1;' }],
     };
-    const first = f.call('apply_diff', args);
-    const second = await f.call('apply_diff', args);
+    const first = f.call('scripts_edit', args);
+    const second = await f.call('scripts_edit', args);
     expect(second.isError).toBe(true);
     expect(second.text).toContain('in progress');
     release();
@@ -156,10 +156,10 @@ describe('server-rechecked source saves through the original extension API', () 
     const f = await fixture();
     const read = await f.call('scripts_get', { id: 1 });
     const args = {
-      id: 1, expected_revision: revision(read.text), edits: [{ old: 'const x = 1;', new: 'const x = 3;' }],
+      id: 1, expectedRevision: revision(read.text), edits: [{ old: 'const x = 1;', new: 'const x = 3;' }],
     };
     f.control.failAfterWrite = true;
-    const result = await f.call('apply_diff', args);
+    const result = await f.call('scripts_edit', args);
     expect(result.isError).toBe(true);
     expect(result.text).toContain('outcome may be uncertain');
     expect(result.text).toContain('Re-read before any retry');
@@ -175,8 +175,8 @@ describe('server-rechecked source saves through the original extension API', () 
       ]) {
         const f = await fixture({ code: `a${eol}b${eol}c${eol}` });
         const read = await f.call('scripts_get', { id: 1 });
-        const result = await f.call('apply_diff', {
-          id: 1, expected_revision: revision(read.text), edits: [{ old: 'b', new: replacement! }],
+        const result = await f.call('scripts_edit', {
+          id: 1, expectedRevision: revision(read.text), edits: [{ old: 'b', new: replacement! }],
         });
         expect(result.isError).not.toBe(true);
         expect(result.text).toContain('Changed: true');
@@ -193,8 +193,8 @@ describe('server-rechecked source saves through the original extension API', () 
     const replacement = "\"quoted\"\\literal\\n$&$`$'$$\r\n";
     const f = await fixture({ code: old });
     const read = await f.call('scripts_get', { id: 1 });
-    const result = await f.call('apply_diff', JSON.parse(JSON.stringify({
-      id: 1, expected_revision: revision(read.text), edits: [{ old, new: replacement }],
+    const result = await f.call('scripts_edit', JSON.parse(JSON.stringify({
+      id: 1, expectedRevision: revision(read.text), edits: [{ old, new: replacement }],
     })));
     expect(result.isError).not.toBe(true);
     expect(f.code).toBe("\"quoted\"\\literal\\n$&$`$'$$\n");
@@ -205,15 +205,15 @@ describe('server-rechecked source saves through the original extension API', () 
     for (const input of [
       { edits: [{ old: 'a\nb', new: 'a1\r\nb1' }], expected: 'a1\nb1\nc\n' },
       { edits: [{ old: 'b', new: 'b1\nb2' }], expected: 'a\nb1\nb2\nc\n' },
-      { blocks: [{ start_line: 2, end_line: 2, content: 'b1\r\nb2' }], expected: 'a\nb1\nb2\nc\n' },
+      { blocks: [{ startLine: 2, endLine: 2, content: 'b1\r\nb2' }], expected: 'a\nb1\nb2\nc\n' },
     ]) {
       const f = await fixture({ code: 'a\r\nb\r\nc\r\n' });
       const read = await f.call('scripts_get', { id: 1 });
       expect(read.text).toContain('1 | a\n2 | b\n3 | c');
       expect(read.text).not.toContain('\r');
       expect(f.code).toBe('a\r\nb\r\nc\r\n');
-      const result = await f.call('edits' in input ? 'apply_diff' : 'line_replace', {
-        id: 1, expected_revision: revision(read.text),
+      const result = await f.call('edits' in input ? 'scripts_edit' : 'scripts_replace_lines', {
+        id: 1, expectedRevision: revision(read.text),
         ...'edits' in input ? { edits: input.edits } : { blocks: input.blocks },
       });
       expect(result.isError).not.toBe(true);
@@ -227,15 +227,15 @@ describe('server-rechecked source saves through the original extension API', () 
   it('reports normalization-only saves as changed without adding an EOF newline', async () => {
     const f = await fixture({ code: 'a\r\nb' });
     const read = await f.call('scripts_get', { id: 1 });
-    const first = await f.call('apply_diff', {
-      id: 1, expected_revision: revision(read.text), edits: [{ old: 'b', new: 'b' }],
+    const first = await f.call('scripts_edit', {
+      id: 1, expectedRevision: revision(read.text), edits: [{ old: 'b', new: 'b' }],
     });
     expect(first.isError).not.toBe(true);
     expect(first.text).toContain('Changed: true');
     expect(f.code).toBe('a\nb');
     expect(revision(first.text)).not.toBe(revision(read.text));
-    const second = await f.call('apply_diff', {
-      id: 1, expected_revision: revision(first.text), edits: [{ old: 'b', new: 'b' }],
+    const second = await f.call('scripts_edit', {
+      id: 1, expectedRevision: revision(first.text), edits: [{ old: 'b', new: 'b' }],
     });
     expect(second.isError).not.toBe(true);
     expect(second.text).toContain('Changed: false');
@@ -243,16 +243,16 @@ describe('server-rechecked source saves through the original extension API', () 
 
   it('detects newline-only external changes before planning or during the final raw-source read', async () => {
     for (const phase of ['before planning', 'final read']) {
-      for (const name of ['apply_diff', 'line_replace']) {
+      for (const name of ['scripts_edit', 'scripts_replace_lines']) {
         const f = await fixture({ code: 'a\r\nb\r\n' });
         const read = await f.call('scripts_get', { id: 1 });
         if (phase === 'before planning') f.code = 'a\nb\n';
         else f.control.beforeRead = count => { if (count === 3) f.code = 'a\nb\n'; };
         const result = await f.call(name, {
-          id: 1, expected_revision: revision(read.text),
-          ...name === 'apply_diff'
+          id: 1, expectedRevision: revision(read.text),
+          ...name === 'scripts_edit'
             ? { edits: [{ old: 'b', new: 'B' }] }
-            : { blocks: [{ start_line: 2, end_line: 2, content: 'B' }] },
+            : { blocks: [{ startLine: 2, endLine: 2, content: 'B' }] },
         });
         expect(result.isError).toBe(true);
         expect(result.text).toContain(phase === 'before planning' ? 'revision changed' : 'changed during edit planning');
@@ -267,8 +267,8 @@ describe('server-rechecked source saves through the original extension API', () 
     let reads = 0;
     f.control.beforeRead = count => { reads = count; };
     const read = await f.call('scripts_get', { id: 1 });
-    const result = await f.call('apply_diff', {
-      id: 1, expected_revision: revision(read.text),
+    const result = await f.call('scripts_edit', {
+      id: 1, expectedRevision: revision(read.text),
       edits: [{ old: 'd', new: 'D' }, { old: 'b\n', new: 'B1\nB2\n' }],
     });
     expect(result.isError).not.toBe(true);
@@ -278,15 +278,15 @@ describe('server-rechecked source saves through the original extension API', () 
   });
 
   it('reports oversized changed-line previews without failing or replaying a successful save', async () => {
-    for (const name of ['apply_diff', 'line_replace']) {
+    for (const name of ['scripts_edit', 'scripts_replace_lines']) {
       const f = await fixture({ code: 'x' });
       const read = await f.call('scripts_get', { id: 1 });
       const content = 'a'.repeat(120_000);
       const result = await f.call(name, {
-        id: 1, expected_revision: revision(read.text),
-        ...name === 'apply_diff'
+        id: 1, expectedRevision: revision(read.text),
+        ...name === 'scripts_edit'
           ? { edits: [{ old: 'x', new: content }] }
-          : { blocks: [{ start_line: 1, end_line: 1, content }] },
+          : { blocks: [{ startLine: 1, endLine: 1, content }] },
       });
       expect(result.isError).not.toBe(true);
       expect(result.text).toContain('Status: saved');
@@ -301,15 +301,15 @@ describe('server-rechecked source saves through the original extension API', () 
   it('returns deletion context and identifies normalization-only textual no-ops', async () => {
     const f = await fixture({ code: 'a\r\nb\r\nc\r\n' });
     const read = await f.call('scripts_get', { id: 1 });
-    const deleted = await f.call('line_replace', {
-      id: 1, expected_revision: revision(read.text), blocks: [{ start_line: 2, end_line: 2, content: '' }],
+    const deleted = await f.call('scripts_replace_lines', {
+      id: 1, expectedRevision: revision(read.text), blocks: [{ startLine: 2, endLine: 2, content: '' }],
     });
     expect(deleted.isError).not.toBe(true);
     expect(deleted.text).toContain('2 | c');
     f.code = 'a\r\nc\r\n';
     const rawRead = await f.call('scripts_get', { id: 1 });
-    const normalized = await f.call('apply_diff', {
-      id: 1, expected_revision: revision(rawRead.text), edits: [{ old: 'a', new: 'a' }],
+    const normalized = await f.call('scripts_edit', {
+      id: 1, expectedRevision: revision(rawRead.text), edits: [{ old: 'a', new: 'a' }],
     });
     expect(normalized.isError).not.toBe(true);
     expect(normalized.text).toContain('Changed: true');
@@ -319,15 +319,15 @@ describe('server-rechecked source saves through the original extension API', () 
   it('rejects ambiguous or overlapping batches before saving, and saves replaceAll once', async () => {
     const f = await fixture({ code: 'foo foo end' });
     const read = await f.call('scripts_get', { id: 1 });
-    const expected_revision = revision(read.text);
+    const expectedRevision = revision(read.text);
     for (const edits of [
       [{ old: 'end', new: 'ok' }, { old: 'foo', new: 'bar' }],
       [{ old: 'foo', new: 'bar', replaceAll: true }, { old: 'foo end', new: 'bad' }],
       [{ old: 'end', new: 'ok' }, { old: 'ok', new: 'bad' }],
-    ]) expect((await f.call('apply_diff', { id: 1, expected_revision, edits })).isError).toBe(true);
+    ]) expect((await f.call('scripts_edit', { id: 1, expectedRevision, edits })).isError).toBe(true);
     expect(f.writes).toEqual([]);
-    const result = await f.call('apply_diff', {
-      id: 1, expected_revision, edits: [{ old: 'foo', new: 'bar', replaceAll: true }, { old: 'end', new: 'done' }],
+    const result = await f.call('scripts_edit', {
+      id: 1, expectedRevision, edits: [{ old: 'foo', new: 'bar', replaceAll: true }, { old: 'end', new: 'done' }],
     });
     expect(result.isError).not.toBe(true);
     expect(f.code).toBe('bar bar done');

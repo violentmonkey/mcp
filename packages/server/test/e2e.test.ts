@@ -128,8 +128,8 @@ describe('violentmonkey mcp', () => {
     });
     ext.connect();
     await waitFor(() => ext.status === 'open');
-    const tool = (await mcp.listTools()).tools.find(tool => tool.name === 'apply_diff')!;
-    expect(Object.keys(tool.inputSchema.properties!)).toEqual(['id', 'expected_revision', 'edits']);
+    const tool = (await mcp.listTools()).tools.find(tool => tool.name === 'scripts_edit')!;
+    expect(Object.keys(tool.inputSchema.properties!)).toEqual(['id', 'expectedRevision', 'edits']);
     for (const eol of ['\n', '\r\n', '\r']) {
       for (const [old, replacement, expected] of [
         ['b', `b${eol}`, 'a\nb\n\nc\n'],
@@ -142,10 +142,10 @@ describe('violentmonkey mcp', () => {
         const read = await mcp.callTool({ name: 'scripts_get', arguments: { id: 1 } });
         const text = (read.content as Array<{ text: string }>).map(item => item.text).join('\n');
         expect(text).not.toContain('\r');
-        const expected_revision = /Revision: ([a-f0-9]{64})/.exec(text)![1]!;
+        const expectedRevision = /Revision: ([a-f0-9]{64})/.exec(text)![1]!;
         const before = writes.length;
         const result = await mcp.callTool({
-          name: 'apply_diff', arguments: { id: 1, expected_revision, edits: [{ old: old!, new: replacement! }] },
+          name: 'scripts_edit', arguments: { id: 1, expectedRevision, edits: [{ old: old!, new: replacement! }] },
         });
         expect(result.isError).not.toBe(true);
         const feedback = (result.content as Array<{ text: string }>).map(item => item.text).join('\n');

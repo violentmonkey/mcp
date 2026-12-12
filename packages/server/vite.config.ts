@@ -12,7 +12,11 @@ export default defineConfig({
     target: 'node24',
     ssr: true,
     lib: {
-      entry: { index: 'src/index.ts', cli: 'src/cli.ts' },
+      entry: {
+        index: 'src/index.ts',
+        cli: 'src/cli.ts',
+        'source-search-worker': 'src/source-search-worker.ts',
+      },
       formats: ['es'],
     },
     rollupOptions: {

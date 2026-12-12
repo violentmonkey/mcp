@@ -22,8 +22,8 @@ export function formatChangedLines(
       && lastPosition.column === 0 && before.position(edit.end).column === 0;
     const last = Math.max(first, lastPosition.line - (nextUntouchedLine ? 1 : 0));
     const previous = ranges[ranges.length - 1];
-    if (previous && first <= previous.end_line + 1) previous.end_line = Math.max(previous.end_line, last);
-    else ranges.push({ start_line: first, end_line: last });
+    if (previous && first <= previous.endLine + 1) previous.endLine = Math.max(previous.endLine, last);
+    else ranges.push({ startLine: first, endLine: last });
   }
 
   const header = 'Changed lines (new line numbers; deletions include nearby context):\n';
@@ -36,9 +36,9 @@ export function formatChangedLines(
       rows.push('...');
       remaining -= 4;
     }
-    for (let line = range.start_line; line <= range.end_line; line++) {
+    for (let line = range.startLine; line <= range.endLine; line++) {
       const prefix = `${line} | `;
-      const { start, end } = after.range({ start_line: line, end_line: line });
+      const { start, end } = after.range({ startLine: line, endLine: line });
       const available = remaining - (rows.length ? 1 : 0);
       const length = prefix.length + end - start;
       if (length > available) {

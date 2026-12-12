@@ -105,9 +105,9 @@ Exposing the server beyond localhost (`--host 0.0.0.0`) is your responsibility; 
 | `vm_status` | Whether the extension is connected, its version, and the connect URL. Works even when disconnected. | read-only | — |
 | `scripts_list` | List scripts (id, name, namespace, version, enabled, matches). | read-only | 2.49.5 |
 | `scripts_get` | Read numbered, LF-normalized source with optional ranges and a revision. | read-only | 2.49.5 |
-| `regex_search` | Search source using isolated JavaScript RegExp. | read-only | server |
-| `apply_diff` | Apply exact `old`/`new` edits with revision checks and changed-line feedback. | destructive | server |
-| `line_replace` | Replace original line ranges with revision checks and changed-line feedback. | destructive | server |
+| `scripts_search` | Search source using isolated JavaScript RegExp. | read-only | server |
+| `scripts_edit` | Apply exact `old`/`new` edits with revision checks and changed-line feedback. | destructive | server |
+| `scripts_replace_lines` | Replace original line ranges with revision checks and changed-line feedback. | destructive | server |
 | `scripts_write` | Create or update a script from source code. With `id` it updates that script; without `id` it matches by `@name` and `@namespace`, or creates a new one. Returns whether it was created. | idempotent | 2.49.5 |
 | `scripts_set_enabled` | Enable or disable a script. | idempotent | 2.49.5 |
 | `scripts_delete` | Remove a script. | destructive | 2.49.5 |
@@ -126,7 +126,7 @@ The tab tools (`tabs_list`, `tab_scripts`, `tab_reload`, `script_logs`, `script_
 
 See [Source tools](docs/source-tools.md) for ranges, exact edits, LF normalization and save safety. Wire schemas live in [`packages/protocol`](packages/protocol).
 
-In `--readonly` mode only read-only tools are exposed, which excludes `scripts_write`, `apply_diff`, `line_replace`, `scripts_set_enabled`, `scripts_delete`, `tab_reload` and `script_call`.
+In `--readonly` mode only read-only tools are exposed, which excludes `scripts_write`, `scripts_edit`, `scripts_replace_lines`, `scripts_set_enabled`, `scripts_delete`, `tab_reload` and `script_call`.
 
 Server-side source tools require `scripts_get`; editing also requires `scripts_write`. Before the extension connects, `tools/list` contains `vm_status` alone; the list is refreshed when the connection changes. Calling a tool that is not exposed returns an error result. A call that races a disconnect still fails with code `503` and the message `Violentmonkey is not connected`. Over the HTTP transport this is a tool result, not an HTTP status, since the HTTP request itself succeeded.
 

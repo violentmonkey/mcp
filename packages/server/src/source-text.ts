@@ -13,8 +13,8 @@ export function conflict(message: string): never {
 }
 
 export interface LineRange {
-  start_line: number;
-  end_line: number;
+  startLine: number;
+  endLine: number;
 }
 
 export interface SourceEdit {
@@ -53,7 +53,7 @@ export class SourceText {
     return this.starts.length;
   }
 
-  range({ start_line: start, end_line: end }: LineRange) {
+  range({ startLine: start, endLine: end }: LineRange) {
     if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end)
       || start < 1 || end < start || end > this.lineCount) {
       invalid(`Invalid line range ${start}-${end}; source has ${this.lineCount} lines.`);
@@ -63,7 +63,7 @@ export class SourceText {
 
   interval(range: LineRange) {
     const { start } = this.range(range);
-    return { start, end: this.starts[range.end_line] ?? this.code.length };
+    return { start, end: this.starts[range.endLine] ?? this.code.length };
   }
 
   lineEdit(range: LineRange, content: string): SourceEdit {
@@ -75,7 +75,7 @@ export class SourceText {
   }
 
   line(line: number) {
-    const range = this.range({ start_line: line, end_line: line });
+    const range = this.range({ startLine: line, endLine: line });
     return this.code.slice(range.start, range.end);
   }
 
@@ -98,11 +98,11 @@ export class SourceText {
     this.range(range);
     const rows: string[] = [];
     let length = 0;
-    for (let line = range.start_line; line <= range.end_line; line++) {
+    for (let line = range.startLine; line <= range.endLine; line++) {
       const row = `${line} | ${this.line(line)}`;
       length += row.length + 1;
       if (length > MAX_OUTPUT_LENGTH) {
-        invalid('Requested output is too large. Read a smaller line range.');
+        invalid(`Requested output is too large. Source has ${this.lineCount} lines; read a smaller range.`);
       }
       rows.push(row);
     }

@@ -67,9 +67,9 @@ describe('changed-line previews', () => {
       .toContain('2 | 😀\n3 | \n4 | ');
   });
 
-  it('supports insertion into the empty display line for line_replace', () => {
+  it('supports insertion into the empty display line for scripts_replace_lines', () => {
     const before = new SourceText('');
-    const edit = before.lineEdit({ start_line: 1, end_line: 1 }, 'first\nsecond\n');
+    const edit = before.lineEdit({ startLine: 1, endLine: 1 }, 'first\nsecond\n');
     const after = new SourceText(before.replace([edit]));
     expect(formatChangedLines(before, after, [edit])).toContain('1 | first\n2 | second');
   });
