@@ -88,13 +88,20 @@ The user can limit what the extension sends about granted tabs:
 
 | Setting | Values | Result |
 | --- | --- | --- |
-| Tab URL | full, without query string and fragment, hidden | `url` is trimmed or empty, and `urlRedacted` is `'trimmed'` or `'hidden'` |
-| Tab title | shown, hidden | `title` is empty, and `titleHidden` is `true` |
+| Tab URL | full | `url` is complete, without `urlRedacted` |
+| | without fragment (default) | `url` has no fragment, and `urlRedacted` is `'trimmed'` |
+| | path only | `url` has no query string or fragment, and `urlRedacted` is `'trimmed'` |
+| | hidden | `url` is empty, and `urlRedacted` is `'hidden'` |
+| Tab title | shown (default) | `title` is complete, without `titleHidden` |
+| | hidden | `title` is empty, and `titleHidden` is `true` |
+
+Fragments are left out by default because some sites, such as end-to-end encrypted ones,
+keep secrets in them.
 
 They apply to every tool that returns a tab's URL or title: `tabs_list`, `tab_scripts` and
 `tab_reload`. `url` and `title` are always present, because older servers require them.
-`urlRedacted: 'trimmed'` is set whenever the setting is on, even if there was nothing to
-remove.
+`urlRedacted: 'trimmed'` is set whenever the setting trims URLs, even if there was nothing
+to remove.
 
 The extension applies the settings before sending, so hidden values never reach the server.
 Source code, logs and handler results are not filtered and may still contain them.

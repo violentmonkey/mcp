@@ -14,7 +14,7 @@ export const scriptDetail = scriptSummary.extend({
 
 /** Set when the user chose to limit the tab URLs sent to agents. */
 const urlRedacted = z.enum(['trimmed', 'hidden']).optional()
-  .describe('Set by the user\'s privacy settings. "trimmed": url has no query string or fragment; "hidden": url is empty');
+  .describe('Set by the user\'s privacy settings. "trimmed": the fragment, and possibly the query string, was removed from url; "hidden": url is empty');
 
 export const tabSummary = z.object({
   tabId: z.number().int(),
