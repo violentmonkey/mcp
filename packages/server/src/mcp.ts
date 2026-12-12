@@ -9,6 +9,7 @@ import { SourceTools, sourceInputs, sourceDescriptions } from './source-tools';
 export interface McpOptions {
   version: string;
   connectUrl: string;
+  browser?: string;
 }
 
 const statusOutput = z.object({
@@ -23,6 +24,8 @@ const statusOutput = z.object({
     .describe('Why the last connection attempt failed, if the extension and server versions do not match'),
   serverVersion: z.string(),
   connectUrl: z.string(),
+  connectCommand: z.string().optional().describe('Shell command that opens connectUrl'),
+  connectHint: z.string().optional(),
 });
 
 function errorResult(code: number, message: string): CallToolResult {
@@ -50,6 +53,12 @@ export function createMcpServer(session: Session, options: McpOptions) {
         ...status,
         serverVersion: options.version,
         connectUrl: options.connectUrl,
+        ...options.browser && !status.connected && {
+          // Quote the URL unless the placeholder is already quoted: it contains `&`.
+          connectCommand: options.browser.replace(/(["']?)\{url\}\1/g, (_, quote: string) =>
+            `${quote || '"'}${options.connectUrl}${quote || '"'}`),
+          connectHint: 'Show the user connectUrl as a link and connectCommand in a code block.',
+        },
       };
       return {
         content: [{ type: 'text', text: JSON.stringify(structuredContent, null, 2) }],

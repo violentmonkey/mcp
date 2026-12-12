@@ -22,6 +22,8 @@ export interface StartOptions {
    * server restart without approving again. Off by default: the key is then kept in memory.
    */
   pairFile?: string;
+  /** Command with a `{url}` placeholder that the agent shows for opening the connect URL. The server never runs it. */
+  browser?: string;
 }
 
 export interface RunningServer {
@@ -73,7 +75,7 @@ export async function startServer(options: StartOptions): Promise<RunningServer>
   const bridge = createBridge({
     session,
     host,
-    mcp: { version, connectUrl },
+    mcp: { version, connectUrl, browser: options.browser },
     token,
     httpTransport: transport === 'http',
     allowNoOrigin: options.allowNoOrigin,
@@ -92,7 +94,7 @@ export async function startServer(options: StartOptions): Promise<RunningServer>
 
   let stdioClose: (() => Promise<void>) | undefined;
   if (transport === 'stdio') {
-    const { server, dispose } = createMcpServer(session, { version, connectUrl });
+    const { server, dispose } = createMcpServer(session, { version, connectUrl, browser: options.browser });
     await server.connect(new StdioServerTransport());
     stdioClose = async () => {
       dispose();

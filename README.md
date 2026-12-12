@@ -69,6 +69,8 @@ npx @violentmonkey/mcp [options]
       --token <string>       Use a fixed token instead of generating one. Env: VM_MCP_TOKEN
       --pair-file <path>     Remember the approved extension in this file (mode 0600), so it
                              reconnects after a server restart without approving again
+      --browser <command>    Command for the agent to suggest for opening the connect URL,
+                             e.g. "open -a 'Microsoft Edge' {url}"
       --readonly             Only expose read-only tools (no write, enable or delete)
       --transport <type>     MCP transport: "stdio" (default) or "http"
 ```

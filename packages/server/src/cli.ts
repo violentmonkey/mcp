@@ -10,6 +10,8 @@ const HELP = `Usage: mcp [options]
       --pair-file <path>   Remember the approved extension in this file (created with
                            mode 0600) so it reconnects after a server restart without
                            approving again. Default: remember in memory only
+      --browser <command>  Command for opening the connect URL, with {url} as a
+                           placeholder. Shown by the agent; the server does not run it
       --readonly           Only expose read-only tools (no write, enable or delete)
       --transport <type>   MCP transport: "stdio" (default) or "http"
   -h, --help               Show this help
@@ -22,6 +24,7 @@ async function main() {
       host: { type: 'string', default: '127.0.0.1' },
       token: { type: 'string' },
       'pair-file': { type: 'string' },
+      browser: { type: 'string' },
       readonly: { type: 'boolean', default: false },
       transport: { type: 'string', default: 'stdio' },
       help: { type: 'boolean', short: 'h' },
@@ -48,6 +51,10 @@ async function main() {
   }
 
   const pairFile = values['pair-file'] ? resolve(values['pair-file']) : undefined;
+  const { browser } = values;
+  if (browser && !browser.includes('{url}')) {
+    throw new Error('Invalid browser: the command must contain {url}');
+  }
   const running = await startServer({
     port,
     host,
@@ -55,6 +62,7 @@ async function main() {
     transport: values.transport,
     readonly: values.readonly,
     pairFile,
+    browser,
   });
 
   process.stderr.write(
